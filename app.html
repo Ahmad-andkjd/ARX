@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ARX</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d1b3d">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:light;--bg:#e4e7ec;--card:#fff;--ink:#0d1b3d;--mute:#56607a;--line:#b9c0cc;--main:#0d1b3d;--on:#e8c468;--tag:#e8c468;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0a1430;--card:#132149;--ink:#e6e9f0;--mute:#aab3c5;--line:#5a6684;--main:#e8c468;--on:#0d1b3d;--tag:#e8c468;--bad:#ff8a80}}
+header{border-bottom:3px solid #c0c6d0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Noto Sans Arabic",sans-serif;padding-bottom:80px}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:var(--main);color:var(--on)}
+h1{font-size:20px;margin:0}h2{font-size:17px}
+main{padding:12px;max-width:700px;margin:auto}
+input,select,button{font:inherit;border-radius:10px;border:1px solid var(--line);padding:10px;background:var(--card);color:var(--ink)}
+input,select{width:100%;margin-bottom:8px}
+button{cursor:pointer}
+.go{background:var(--main);color:var(--on);border:0;font-weight:700}
+.wide{width:100%;margin-bottom:8px}
+.bad{color:var(--bad)}
+.row{display:flex;gap:8px;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:0;text-align:right}
+.item img,.item .ph{width:100%;aspect-ratio:1;object-fit:cover;display:grid;place-items:center;font-size:40px}
+.item div{padding:6px 8px}.item small{color:var(--mute);display:block}
+.price{background:var(--tag);color:#0d1b3d;font-weight:800;border-radius:6px;padding:1px 8px;display:inline-block}
+.line{display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0}
+.line button{padding:4px 12px}
+nav{position:fixed;bottom:0;right:0;left:0;display:flex;background:var(--card);border-top:1px solid var(--line)}
+nav button{flex:1;border:0;border-radius:0;padding:14px 4px}
+nav button.on{color:var(--main);font-weight:800;box-shadow:inset 0 3px var(--main)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1 dir="ltr">ARX</h1><span id="rateTop"></span></header>
+<main>
+<section id="sell">
+<input id="q" type="search" placeholder="ابحث بالاسم أو امسح الباركود ثم Enter">
+<button class="wide" data-scan="q">📷 مسح باركود بالكاميرا</button>
+<div id="grid" class="grid"></div>
+<h2>السلة</h2><div id="cart"></div>
+<h2 id="total"></h2>
+<button class="go wide" id="done">إتمام البيع</button>
+</section>
+
+<section id="manage" hidden>
+<h2 id="formTitle">إضافة منتج</h2>
+<input id="name" placeholder="اسم المنتج">
+<div class="row"><input id="code" placeholder="الباركود (اختياري)" inputmode="numeric"><button data-scan="code">📷</button></div>
+<div class="row"><input id="size" type="number" step="any" min="0" placeholder="الوزن / الحجم"><select id="unit"><option>غ</option><option>كغ</option><option>مل</option></select></div>
+<input id="usd" type="number" step="any" min="0" placeholder="السعر بالدولار $">
+<input id="syp" type="number" step="any" min="0" placeholder="أو السعر بالليرة (يُحوَّل إلى دولار)">
+<label>صورة المنتج<input id="pic" type="file" accept="image/*"></label>
+<button class="go wide" id="save">حفظ المنتج</button>
+<button class="wide" id="cancel" hidden>إلغاء التعديل</button>
+<div id="list"></div>
+</section>
+
+<section id="settings" hidden>
+<h2>سعر الدولار بالليرة السورية</h2>
+<input id="rate" type="number" step="any" min="0" placeholder="اكتب السعر الحالي">
+<button class="go wide" id="saveRate">تحديث كل الأسعار</button>
+<h2>مبيعات اليوم</h2><div id="sales"></div>
+<h2>نسخة احتياطية</h2>
+<button class="wide" id="export">تنزيل نسخة احتياطية</button>
+<label>استعادة نسخة<input id="import" type="file" accept=".json"></label>
+</section>
+</main>
+<input id="cam" type="file" accept="image/*" capture="environment" hidden>
+<nav><button data-tab="sell" class="on">البيع</button><button data-tab="manage">المنتجات</button><button data-tab="settings">الإعدادات</button></nav>
+
+<script>
+const $=id=>document.getElementById(id);
+let S={rate:0,products:[],sales:[]},cart={},editing=null,photo='',db,target;
+
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const syp=usd=>S.rate?Math.round(usd*S.rate).toLocaleString('en')+' ل.س':'حدد سعر الدولار';
+const find=id=>S.products.find(p=>p.id===id);
+
+function save(){
+  if(!db){alert('تنبيه: التخزين غير متاح هنا، لن تبقى البيانات بعد الإغلاق');return}
+  const t=db.transaction('s','readwrite');
+  t.objectStore('s').put(S,'data');
+  t.onabort=()=>alert('فشل الحفظ، تأكد من مساحة الجهاز');
+}
+
+function render(){
+  $('rateTop').textContent=S.rate?'$1 = '+S.rate.toLocaleString('en')+' ل.س':'لم يحدد سعر الدولار';
+  const q=$('q').value.trim().toLowerCase();
+  $('grid').innerHTML=S.products.filter(p=>!q||p.name.toLowerCase().includes(q)||p.code===q).map(p=>
+    `<button class="item" data-add="${esc(p.id)}">${p.img?`<img src="${esc(p.img)}" alt="">`:'<span class="ph">📦</span>'}<div><b>${esc(p.name)}</b><small>${p.size?esc(p.size+' '+p.unit):''}</small><span class="price">${syp(p.usd)}</span></div></button>`).join('')||'<p>لا توجد منتجات. أضفها من تبويب «المنتجات».</p>';
+  let sum=0;
+  $('cart').innerHTML=Object.entries(cart).map(([id,n])=>{
+    const p=find(id);sum+=p.usd*n;
+    return `<div class="line"><span>${esc(p.name)}<br><b>${syp(p.usd*n)}</b></span><span class="row"><button data-qty="${esc(id)}" data-d="1">+</button>${n} قطعة<button data-qty="${esc(id)}" data-d="-1">−</button></span></div>`}).join('')||'<p>السلة فارغة</p>';
+  $('total').textContent='المجموع: '+(S.rate?syp(sum):'—');
+  $('list').innerHTML=S.products.map(p=>`<div class="line"><span>${esc(p.name)}<br><small>$${+p.usd.toFixed(4)} | ${syp(p.usd)}</small></span><span class="row"><button data-edit="${esc(p.id)}">تعديل</button><button class="bad" data-del="${esc(p.id)}">حذف</button></span></div>`).join('');
+  const today=S.sales.filter(s=>new Date(s.at).toDateString()===new Date().toDateString());
+  $('sales').innerHTML=`<p>${today.length} عملية — المجموع ${today.reduce((a,s)=>a+s.total,0).toLocaleString('en')} ل.س</p>`;
+}
+
+function resetForm(){
+  editing=null;photo='';
+  ['name','code','size','usd','syp','pic'].forEach(i=>$(i).value='');
+  $('formTitle').textContent='إضافة منتج';$('cancel').hidden=true;
+}
+
+function addByCode(){
+  const p=S.products.find(p=>p.code&&p.code===$('q').value.trim());
+  if(p){cart[p.id]=(cart[p.id]||0)+1;$('q').value='';render()}
+}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const d=b.dataset;
+  if(d.tab){
+    ['sell','manage','settings'].forEach(s=>$(s).hidden=s!==d.tab);
+    document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));
+  }
+  if(d.scan){
+    if(!('BarcodeDetector' in window))return alert('متصفحك لا يدعم قراءة الباركود بالكاميرا. اكتب الرقم أو استخدم قارئ باركود USB/بلوتوث');
+    target=d.scan;$('cam').click();
+  }
+  if(d.add){cart[d.add]=(cart[d.add]||0)+1;render()}
+  if(d.qty){cart[d.qty]+=+d.d;if(cart[d.qty]<1)delete cart[d.qty];render()}
+  if(d.edit){
+    const p=find(d.edit);resetForm();editing=p.id;photo=p.img;
+    $('name').value=p.name;$('code').value=p.code;$('size').value=p.size;$('unit').value=p.unit;$('usd').value=p.usd;
+    if(S.rate)$('syp').value=Math.round(p.usd*S.rate);
+    $('formTitle').textContent='تعديل منتج';$('cancel').hidden=false;scrollTo(0,0);
+  }
+  if(d.del&&confirm('حذف المنتج؟')){S.products=S.products.filter(p=>p.id!==d.del);delete cart[d.del];if(editing===d.del)resetForm();save();render()}
+});
+
+$('cam').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const r=await new BarcodeDetector().detect(await createImageBitmap(f));
+    if(!r.length)alert('لم يُقرأ الباركود، قرّب الكاميرا وحاول مجدداً');
+    else{$(target).value=r[0].rawValue;if(target==='q'){addByCode();render()}}
+  }catch{alert('تعذرت قراءة الباركود على هذا الجهاز')}
+  e.target.value='';
+};
+
+$('pic').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const im=await createImageBitmap(f),k=Math.min(1,500/Math.max(im.width,im.height)),c=document.createElement('canvas');
+  c.width=im.width*k;c.height=im.height*k;
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+  photo=c.toDataURL('image/jpeg',.75);
+};
+
+$('usd').oninput=()=>$('syp').value=S.rate&&$('usd').value?Math.round($('usd').value*S.rate):'';
+$('syp').oninput=()=>{
+  if(!S.rate){$('syp').value='';return alert('حدد سعر الدولار من الإعدادات أولاً')}
+  $('usd').value=$('syp').value?+($('syp').value/S.rate).toFixed(6):'';
+};
+$('q').oninput=render;
+$('q').onkeydown=e=>{if(e.key==='Enter')addByCode()};
+$('cancel').onclick=()=>resetForm();
+
+$('save').onclick=()=>{
+  const name=$('name').value.trim(),usd=+$('usd').value,code=$('code').value.trim();
+  if(!name||!(usd>0))return alert('اكتب اسم المنتج وسعره');
+  if(code&&S.products.some(p=>p.code===code&&p.id!==editing))return alert('هذا الباركود مستخدم لمنتج آخر');
+  const p={id:editing||String(Date.now()),name,code,size:$('size').value,unit:$('unit').value,usd,img:photo};
+  if(editing)S.products[S.products.findIndex(x=>x.id===editing)]=p;else S.products.push(p);
+  save();resetForm();render();
+};
+
+$('saveRate').onclick=()=>{
+  const r=+$('rate').value;
+  if(!(r>0))return alert('اكتب سعراً صحيحاً');
+  S.rate=r;save();render();alert('تم تحديث كل الأسعار');
+};
+
+$('done').onclick=()=>{
+  const items=Object.entries(cart);
+  if(!items.length)return alert('السلة فارغة');
+  if(!S.rate)return alert('حدد سعر الدولار أولاً');
+  const total=Math.round(items.reduce((a,[id,n])=>a+find(id).usd*n,0)*S.rate);
+  if(!confirm('تأكيد البيع: '+total.toLocaleString('en')+' ل.س'))return;
+  S.sales.push({at:Date.now(),total,rate:S.rate,items:items.map(([id,n])=>({name:find(id).name,n}))});
+  cart={};save();render();
+};
+
+$('export').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));
+  a.download='ARX-backup.json';a.click();
+};
+$('import').onchange=async e=>{
+  try{
+    const d=JSON.parse(await e.target.files[0].text());
+    if(!Array.isArray(d.products)||!Array.isArray(d.sales))throw 0;
+    if(!confirm('سيتم استبدال البيانات الحالية، متابعة؟'))return;
+    d.products.forEach(p=>p.usd=+p.usd||0);
+    S=d;cart={};resetForm();$('rate').value=S.rate||'';save();render();
+  }catch{alert('ملف النسخة غير صالح')}
+  e.target.value='';
+};
+
+render();
+try{
+  const open=indexedDB.open('matjari',1);
+  open.onupgradeneeded=()=>open.result.createObjectStore('s');
+  open.onsuccess=()=>{
+    db=open.result;
+    const g=db.transaction('s').objectStore('s').get('data');
+    g.onsuccess=()=>{if(g.result)S=g.result;$('rate').value=S.rate||'';render()};
+  };
+}catch{}
+</script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');navigator.storage&&navigator.storage.persist&&navigator.storage.persist()</script>
+</body>
+</html>
