@@ -41,6 +41,9 @@ nav button.on{color:var(--main);font-weight:800;box-shadow:inset 0 3px var(--mai
 @media print{body{padding:0;background:#fff}body>*{display:none!important}#print{display:block!important;color:#0d1b3d;padding:16px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 #print header{background:#0d1b3d;color:#e8c468;border-bottom:5px solid #c0c6d0}#print table{width:100%;border-collapse:collapse;margin-top:12px}#print td,#print th{border:1px solid #c0c6d0;padding:6px;text-align:right}}
 #scan{position:fixed;inset:0;z-index:10;background:var(--bg);padding:12px;overflow:auto;text-align:center}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.tile{aspect-ratio:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:4px;padding:8px;overflow:hidden;background:#0d1b3d;color:#e6e9f0;border:2px solid #c0c6d0;border-radius:14px}
+.tile b{font-size:24px;color:#e8c468;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -205,7 +208,7 @@ $('done').onclick=()=>{
   if(!S.rate)return alert('حدد سعر الدولار أولاً');
   const total=Math.round(items.reduce((a,[id,n])=>a+find(id).usd*n,0)*S.rate);
   if(!confirm('تأكيد البيع: '+total.toLocaleString('en')+' ل.س'))return;
-  S.sales.push({at:Date.now(),total,rate:S.rate,items:items.map(([id,n])=>({name:find(id).name,n}))});
+  S.sales.push({at:Date.now(),total,rate:S.rate,items:items.map(([id,n])=>({name:find(id).name,n,usd:find(id).usd}))});
   cart={};save();render();
 };
 
@@ -252,7 +255,7 @@ function show(){
 const go=f=>{stack.push(f);show()};
 const redraw=()=>{$('x').innerHTML=stack[stack.length-1]()};
 function home(){stack=[];$('full').hidden=true;document.querySelector('[data-tab=sell]').click();$('x').hidden=true;topIcon()}
-const menu=()=>'<h2>القائمة</h2>'+btn('visit','زيارة زبون','','go wide')+btn('ret','مرتجعات')+btn('retRep','كشف مرتجعات')+btn('stock','كشف مخزون السيارة');
+const menu=()=>'<h2>القائمة</h2>'+btn('visit','زيارة زبون','','go wide')+btn('ret','مرتجعات')+btn('retRep','كشف مرتجعات')+btn('salesRep','كشف مبيعات')+btn('stock','كشف مخزون السيارة');
 const visit=()=>'<h2>زيارة زبون</h2><input id="cq" list="cl" placeholder="اسم الزبون"><datalist id="cl">'+arr('customers').map(c=>`<option value="${esc(c)}">`).join('')+'</datalist>'+btn('start','بدء زيارة','','go wide')+arr('customers').map(c=>btn('pick',esc(c),c)).join('');
 const customer=()=>`<h2>${esc(D.cust)}</h2>`+btn('move','١. مذكرة حركة')+btn('receipt','٢. سند قبض')+btn('ret','٣. مرتجعات')+arr('docs').filter(d=>d.cust===D.cust).reverse().map(docLine).join('');
 const docLine=d=>btn('doc',`${T[d.type]} — ${esc(d.cust)}<br><small>${when(d.at)} — ${money(d.total)}</small>`,d.id);
@@ -266,7 +269,7 @@ const docView=id=>()=>{const d=arr('docs').find(d=>d.id===id);return `<h2>${T[d.
 const retRep=()=>{const r=arr('docs').filter(d=>d.type==='return').reverse();return '<h2>كشف المرتجعات</h2>'+(r.map(d=>`<div class="line"><div>${body(d)}${btn('print','🖨 طباعة',d.id)}</div></div>`).join('')||'<p>لا توجد مرتجعات</p>')};
 const stock=()=>'<h2>مخزون السيارة (قطعة)</h2><p>لتحميل السيارة اكتب العدد ثم «إضافة» (سالب للإنقاص)</p>'+S.products.map(p=>`<div class="line"><span>${esc(p.name)}<br><b>${arr('stock')[p.id]||0}</b></span><span class="row"><input type="number" id="s${esc(p.id)}" style="width:90px;margin:0">${btn('load','إضافة',p.id,'')}</span></div>`).join('');
 function addCust(c){if(!arr('customers').includes(c))S.customers.push(c)}
-function commit(d){d.id=String(Date.now());d.at=Date.now();addCust(d.cust);arr('docs').push(d);save();stack.pop();go(docView(d.id))}
+function commit(d){d.id=String(Date.now());d.at=Date.now();d.rate=S.rate;addCust(d.cust);arr('docs').push(d);save();stack.pop();go(docView(d.id))}
 function full(extra){const p=find(D.p);$('full').hidden=false;$('full').innerHTML=(p.img?`<img src="${esc(p.img)}" alt="">`:'<h1>📦</h1>')+btn('name',`${esc(p.name)} — ${syp(p.usd)}`)+extra+btn('close','إغلاق')}
 const qty=()=>`<p>عدد ${D.unit==='طرد'?'الطرود':'القطع'}</p><div class="row">${btn('step','+',1)}<input id="n" type="number" min="1" value="1" style="text-align:center;margin:0">${btn('step','−',-1)}</div>`+btn('add','إضافة','','go wide');
 $('top').onclick=()=>{
@@ -275,7 +278,7 @@ $('top').onclick=()=>{
   stack.pop();stack.length?show():home();
 };
 document.querySelector('nav').addEventListener('click',()=>{stack=[];$('x').hidden=true;setTimeout(topIcon)});
-$('settings').insertAdjacentHTML('afterbegin',btn('ret','مرتجعات')+btn('retRep','كشف مرتجعات')+btn('stock','كشف مخزون السيارة'));
+$('settings').insertAdjacentHTML('afterbegin',btn('ret','مرتجعات')+btn('retRep','كشف مرتجعات')+btn('salesRep','كشف مبيعات')+btn('stock','كشف مخزون السيارة'));
 $('sell').insertAdjacentHTML('afterbegin',btn('visit','🚗 زيارة زبون','','go wide'));
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;
@@ -309,6 +312,56 @@ document.addEventListener('click',e=>{
 });
 addEventListener('afterprint',()=>document.title='ARX');
 </script>
+<script>
+let per='today',cur='usd',day='';
+const PN={today:'هذا اليوم',week:'هذا الأسبوع',month:'هذا الشهر',last:'الشهر الماضي'};
+function range(prev){
+  const n=new Date(),y=n.getFullYear(),m=n.getMonth(),d=n.getDate(),D0=(a,b,c)=>new Date(a,b,c).getTime();
+  if(per==='day'){const[a,b,c]=day.split('-').map(Number),k=prev?1:0;return[D0(a,b-1,c-k),D0(a,b-1,c-k+1)]}
+  if(per==='today'){const k=prev?1:0;return[D0(y,m,d-k),D0(y,m,d-k+1)]}
+  if(per==='week'){const k=prev?7:0;return[D0(y,m,d-6-k),D0(y,m,d+1-k)]}
+  const k=(per==='last'?1:0)+(prev?1:0);return[D0(y,m-k,1),D0(y,m-k+1,1)];
+}
+function calc(prev){
+  const[a,b]=range(prev),R={usd:0,syp:0,pieces:0,cartons:0,ret:0,items:{}};
+  const all=[...S.sales.map(s=>({...s,type:'sale'})),...(S.docs||[]).filter(d=>d.type!=='receipt')];
+  for(const o of all){
+    if(o.at<a||o.at>=b)continue;
+    const rate=o.rate||S.rate||1;
+    if(o.type==='return'){R.ret+=o.total/rate;continue}
+    R.syp+=o.total;R.usd+=o.total/rate;
+    for(const i of o.items){
+      const pieces=i.pieces||i.n,usd=i.price!=null?i.price*i.n/rate:(i.usd??S.products.find(p=>p.name===i.name)?.usd??0)*i.n;
+      if(i.unit==='طرد')R.cartons+=i.n;
+      R.pieces+=pieces;
+      const t=R.items[i.name]||(R.items[i.name]={pieces:0,cartons:0,usd:0});
+      t.pieces+=pieces;t.usd+=usd;if(i.unit==='طرد')t.cartons+=i.n;
+    }
+  }
+  return R;
+}
+const amount=R=>cur==='usd'?'$'+R.usd.toLocaleString('en',{maximumFractionDigits:2}):money(R.syp);
+const tile=(label,value,note='')=>`<div class="tile"><small>${label}</small><b>${value}</b><small>${note}</small></div>`;
+function summary(){
+  const R=calc(),P=calc(true),c=P.usd?Math.round((R.usd-P.usd)/P.usd*100):null;
+  return `<div class="row" style="flex-wrap:wrap;margin-bottom:8px">${Object.entries(PN).map(([k,v])=>`<button class="${per===k?'go':''}" data-p="${k}">${v}</button>`).join('')}</div><label>يوم محدد<input type="date" id="day" value="${day}"></label><button class="wide" data-p="cur">${cur==='usd'?'عرض بالليرة السورية':'عرض بالدولار'}</button><div class="tiles">`+
+    tile('المبيعات',amount(R),per==='day'?day:PN[per])+
+    tile('نسبة البيع',c===null?'—':(c>0?'+':'')+c+'%',c===null?'لا مبيعات سابقة للمقارنة':'عن الفترة السابقة')+
+    tile('عدد الطرود',R.cartons,'طرد')+tile('الكمية',R.pieces,'قطعة')+
+    tile('المرتجعات',cur==='usd'?'$'+R.ret.toFixed(2):money(R.ret*S.rate))+'</div>';
+}
+function salesRep(){
+  const R=calc(),list=Object.entries(R.items).sort((a,b)=>b[1].usd-a[1].usd);
+  const total=list.reduce((a,x)=>a+x[1].usd,0);
+  return '<h2>كشف المبيعات</h2>'+summary()+'<h2>نسب مبيعات المنتجات</h2>'+(list.length?'<div class="tiles">'+list.map(([n,t])=>tile(esc(n),(total?Math.round(t.usd/total*100):0)+'%',`${cur==='usd'?'$'+t.usd.toFixed(2):money(t.usd*S.rate)}<br>${t.cartons} طرد | ${t.pieces} قطعة`)).join('')+'</div>':'<p>لا توجد مبيعات في هذه الفترة</p>');
+}
+const paint=()=>redraw();
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.a==='salesRep')go(salesRep);
+  if(b.dataset.p){if(b.dataset.p==='cur')cur=cur==='usd'?'syp':'usd';else{per=b.dataset.p;day=''}paint()}
+});
+document.addEventListener('change',e=>{if(e.target.id==='day'&&e.target.value){day=e.target.value;per='day';paint()}});
+</script>
 </body>
 </html>
- 
